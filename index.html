@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cyber Drift: Hardcore Edition</title>
+    <style>
+        :root { --neon-blue: #00f3ff; --neon-pink: #ff00ff; --bg: #050510; }
+        body { margin: 0; background: var(--bg); color: white; font-family: sans-serif; overflow: hidden; }
+        canvas { display: block; }
+        
+        /* واجهة المستخدم */
+        #ui { position: absolute; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; }
+        .stat { font-family: monospace; font-size: 20px; text-shadow: 0 0 10px var(--neon-blue); }
+        
+        #health-container { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); width: 300px; height: 10px; border: 2px solid var(--neon-pink); }
+        #health-bar { width: 100%; height: 100%; background: var(--neon-pink); box-shadow: 0 0 20px var(--neon-pink); transition: 0.1s; }
+
+        #overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+        button { padding: 15px 40px; background: transparent; border: 2px solid var(--neon-blue); color: var(--neon-blue); font-size: 1.2rem; cursor: pointer; transition: 0.3s; }
+        button:hover { background: var(--neon-blue); color: black; box-shadow: 0 0 30px var(--neon-blue); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <div class="stat">SCORE: <span id="score">0</span></div>
+    <div class="stat">SPEED: <span id="speed">0</span> KM/H</div>
+</div>
+
+<div id="health-container"><div id="health-bar"></div></div>
+
+<div id="overlay">
+    <h1 style="font-size: 3rem; text-shadow: 0 0 20px var(--neon-blue);">CYBER DRIFT</h1>
+    <p id="msg">تجنب العوائق الوردية للبقاء على قيد الحياة</p>
+    <button id="startBtn">START MISSION</button>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const healthBar = document.getElementById('health-bar');
+
+let w, h, horizon, centerX;
+let score = 0, speed = 0.4, health = 100, frame = 0;
+let playerLane = 0; // -1, 0, 1
+let playerX = 0;
+let obstacles = [];
+let particles = [];
+let isPlaying = false;
+let shake = 0;
+
+// إعداد الأبعاد
+function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+    horizon = h * 0.45;
+    centerX = w / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// التحكم
+window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'a') playerLane = Math.max(-1, playerLane - 1);
+    if (e.key === 'ArrowRight' || e.key === 'd') playerLane = Math.min(1, playerLane + 1);
+});
+
+class Obstacle {
+    constructor() {
+        this.lane = Math.floor(Math.random() * 3) - 1;
+        this.z = 100; // يبدأ بعيداً جداً
+        this.passed = false;
+    }
+    update() {
+        this.z -= speed * 1.5; // سرعة الاقتراب
+        
+        // فحص التصادم الحقيقي
+        // إذا وصل العائق لعمق السيارة (بين 1 و 3) وكان في نفس المسار
+        if (this.z < 3 && this.z > 1 && !this.passed) {
+            if (playerLane === this.lane) {
+                health -= 25;
+                shake = 15;
+                this.passed = true; // لمنع تكرار الخصم لنفس العائق
+                createExplosion();
+            }
+        }
+        if (this.z < 0) return false;
+        return true;
+    }
+    draw() {
+        let scale = 1 / this.z;
+        let x = centerX + (this.lane * 400 * scale);
+        let y = horizon + (scale * h * 0.5);
+        let sizeW = 180 * scale;
+        let sizeH = 100 * scale;
+
+        ctx.fillStyle = this.passed ? '#444' : '#ff00ff';
+        ctx.shadowBlur = 20 * scale;
+        ctx.shadowColor = '#ff00ff';
+        ctx.fillRect(x - sizeW/2, y - sizeH, sizeW, sizeH);
+        
+        // تفاصيل العائق
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - sizeW/2, y - sizeH, sizeW, sizeH);
+    }
+}
+
+function createExplosion() {
+    for(let i=0; i<15; i++) {
+        particles.push({
+            x: centerX + playerX,
+            y: h - 120,
+            vx: (Math.random()-0.5)*20,
+            vy: (Math.random()-0.5)*20,
+            life: 1.0
+        });
+    }
+}
+
+function drawTrack() {
+    ctx.strokeStyle = "#bc13fe";
+    let timeOffset = (frame * speed) % 1;
+    
+    // الخطوط الطولية
+    for(let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(centerX + i*20, horizon);
+        ctx.lineTo(centerX + i*800, h);
+        ctx.stroke();
+    }
+
+    // الخطوط العرضية (تأثير الحركة)
+    for(let i=1; i<15; i++) {
+        let z = (i - timeOffset) * 5;
+        let scale = 1 / z;
+        let y = horizon + (scale * h * 0.5);
+        let lineW = w * scale * 4;
+        ctx.globalAlpha = Math.min(1, 1/z * 10);
+        ctx.beginPath();
+        ctx.moveTo(centerX - lineW/2, y);
+        ctx.lineTo(centerX + lineW/2, y);
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function loop() {
+    if (!isPlaying) return;
+    frame++;
+    speed += 0.0002;
+    score += Math.floor(speed * 5);
+
+    // تحريك السيارة بسلاسة
+    let targetX = playerLane * (w * 0.22);
+    playerX += (targetX - playerX) * 0.15;
+
+    // مسح الشاشة مع اهتزاز
+    ctx.fillStyle = "#050510";
+    ctx.fillRect(0, 0, w, h);
+    
+    ctx.save();
+    if (shake > 0) {
+        ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+        shake *= 0.9;
+    }
+
+    drawTrack();
+
+    // العوائق
+    if (frame % Math.max(20, Math.floor(50/speed)) === 0) obstacles.push(new Obstacle());
+    obstacles = obstacles.filter(o => {
+        let alive = o.update();
+        if (alive) o.draw();
+        return alive;
+    });
+
+    // جزيئات الانفجار
+    particles.forEach((p, i) => {
+        p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+        ctx.fillStyle = `rgba(255,255,255,${p.life})`;
+        ctx.fillRect(p.x, p.y, 4, 4);
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+
+    // رسم السيارة
+    ctx.shadowBlur = 25; ctx.shadowColor = "#00f3ff";
+    ctx.fillStyle = "#00f3ff";
+    ctx.beginPath();
+    ctx.moveTo(centerX + playerX, h - 150);
+    ctx.lineTo(centerX + playerX + 30, h - 80);
+    ctx.lineTo(centerX + playerX - 30, h - 80);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.restore();
+
+    // تحديث الواجهة
+    document.getElementById('score').innerText = score;
+    document.getElementById('speed').innerText = Math.floor(speed * 200);
+    healthBar.style.width = health + "%";
+
+    if (health <= 0) {
+        isPlaying = false;
+        document.getElementById('overlay').classList.remove('hidden');
+        document.getElementById('msg').innerText = "تم تدمير المركبة! النتيجة: " + score;
+        document.getElementById('startBtn').innerText = "RETRY";
+    } else {
+        requestAnimationFrame(loop);
+    }
+}
+
+document.getElementById('startBtn').addEventListener('click', () => {
+    health = 100; score = 0; speed = 0.4; obstacles = [];
+    isPlaying = true;
+    document.getElementById('overlay').classList.add('hidden');
+    loop();
+});
+</script>
+</body>
+</html>
