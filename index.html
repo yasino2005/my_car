@@ -19,7 +19,48 @@
         #overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
         button { padding: 15px 40px; background: transparent; border: 2px solid var(--neon-blue); color: var(--neon-blue); font-size: 1.2rem; cursor: pointer; transition: 0.3s; }
         button:hover { background: var(--neon-blue); color: black; box-shadow: 0 0 30px var(--neon-blue); }
-        .hidden { display: none !important; }
+        .hidden { display: none !important;
+        }
+        #controls {
+    position: absolute;
+    bottom: 40px;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 30px;
+    box-sizing: border-box;
+    z-index: 10;
+    pointer-events: none; /* لضمان عدم حجب الشاشة بالكامل */
+}
+
+.ctrl-btn {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: rgba(0, 243, 255, 0.1);
+    border: 2px solid var(--neon-blue);
+    color: var(--neon-blue);
+    font-size: 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto; /* تفعيل اللمس للأزرار فقط */
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 0 15px rgba(0, 243, 255, 0.2);
+    transition: transform 0.1s, background 0.2s;
+}
+
+.ctrl-btn:active {
+    transform: scale(0.9);
+    background: rgba(0, 243, 255, 0.4);
+    box-shadow: 0 0 30px var(--neon-blue);
+}
+
+/* إخفاء الأزرار على الحاسوب إذا أردت (اختياري) */
+@media (min-width: 1024px) {
+    #controls { opacity: 0.5; }
+}
     </style>
 </head>
 <body>
@@ -35,6 +76,10 @@
     <h1 style="font-size: 3rem; text-shadow: 0 0 20px var(--neon-blue);">CYBER DRIFT</h1>
     <p id="msg">تجنب العوائق الوردية للبقاء على قيد الحياة</p>
     <button id="startBtn">START MISSION</button>
+</div>
+<div id="controls">
+    <button class="ctrl-btn" id="leftBtn">◀</button>
+    <button class="ctrl-btn" id="rightBtn">▶</button>
 </div>
 
 <canvas id="c"></canvas>
@@ -64,10 +109,32 @@ window.addEventListener('resize', resize);
 resize();
 
 // التحكم
+// وظائف الحركة
+function moveLeft() {
+    playerLane = Math.max(-1, playerLane - 1);
+}
+
+function moveRight() {
+    playerLane = Math.min(1, playerLane + 1);
+}
+
+// التحكم عبر لوحة المفاتيح
 window.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' || e.key === 'a') playerLane = Math.max(-1, playerLane - 1);
-    if (e.key === 'ArrowRight' || e.key === 'd') playerLane = Math.min(1, playerLane + 1);
+    if (e.key === 'ArrowLeft' || e.key === 'a') moveLeft();
+    if (e.key === 'ArrowRight' || e.key === 'd') moveRight();
 });
+
+// التحكم عبر الأزرار اللمسية
+const leftBtn = document.getElementById('leftBtn');
+const rightBtn = document.getElementById('rightBtn');
+
+// استخدام mousedown و touchstart لضمان الاستجابة السريعة
+leftBtn.addEventListener('touchstart', (e) => { e.preventDefault(); moveLeft(); });
+rightBtn.addEventListener('touchstart', (e) => { e.preventDefault(); moveRight(); });
+
+// دعم النقر بالماوس أيضاً للأزرار
+leftBtn.addEventListener('mousedown', moveLeft);
+rightBtn.addEventListener('mousedown', moveRight);
 
 class Obstacle {
     constructor() {
